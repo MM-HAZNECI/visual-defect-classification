@@ -80,12 +80,42 @@ Model performance will be evaluated using:
 
 ## Development Status
 
-**Status:** Initial development — Repository setup.
+**Status:** Classical ML baseline development.
 
-The project is currently in the setup phase. Model training, API development, and deployment have not yet been completed.
+Completed work:
 
-## License and Attribution
+- Dataset inventory and image readability checks.
+- Image-to-label consistency validation.
+- Binary label extraction from YOLO segmentation annotations.
+- Shared grayscale preprocessing with OpenCV.
+- Handcrafted feature extraction:
+  - Mean intensity
+  - Texture standard deviation
+  - Edge density
+  - Local contrast
+- HOG feature extraction.
+- Logistic Regression baseline experiments.
+- Automated unit tests with pytest.
+- Continuous Integration workflow with GitHub Actions.
 
-The dataset is provided by its respective creators under the CC BY 4.0 license. The dataset license does not automatically determine the license of this project's source code.
+Model training, final test evaluation, MLflow integration, API development, and deployment are still in progress.
 
-Source code licensing will be defined separately.
+## Preliminary Validation Results
+
+| Feature Set | Logistic Regression C | Validation Accuracy | Validation Balanced Accuracy |
+|---|---:|---:|---:|
+| Handcrafted features | 1.0 | 0.667 | 0.667 |
+| HOG | 1.0 | 0.687 | 0.594 |
+| HOG | 0.001 | 0.700 | 0.746 |
+
+These are preliminary validation results, not final test results. The test split remains untouched during feature and model selection.
+
+The HOG model with `C=1.0` overfit the training data. Stronger regularization with `C=0.001` reduced the generalization gap and improved validation balanced accuracy.
+
+## Local Development
+
+Create and activate a virtual environment:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
