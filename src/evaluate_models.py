@@ -3,13 +3,15 @@ from pathlib import Path
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import balanced_accuracy_score
+from sklearn.metrics import balanced_accuracy_score, recall_score
 from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
 from dataset_builder import build_feature_dataset
+
+TARGET_DEFECTIVE_RECALL = 0.90
 
 project_dir = Path(__file__).resolve().parents[1]
 raw_dir = project_dir / "data" / "raw"
@@ -55,21 +57,21 @@ def build_models():
                 )),
             ]
         ),
-        "SVM(RBF)":Pipeline(
+        "SVM (RBF)": Pipeline(
             [
-                ("scaler",StandardScaler()),
-                ("model",SVC(
+                ("scaler", StandardScaler()),
+                ("model", SVC(
                     kernel="rbf",
                     C=1.0,
                     class_weight="balanced",
                 )),
             ]
         ),
-        "Random Forest":RandomForestClassifier(
+        "Random Forest": RandomForestClassifier(
             n_estimators=300,
             class_weight="balanced",
-            random_state=32,
-            n_jobs=-1
+            random_state=42,
+            n_jobs=-1,
         ),
     }
 
@@ -80,8 +82,6 @@ cv_scores = {}
 for model_name in build_models():
     cv_scores[model_name] = []
 
-print("Boş skor tablosu:", cv_scores)
-
 cross_validator = StratifiedGroupKFold(
     n_splits=5,
     shuffle=True,
@@ -90,6 +90,8 @@ cross_validator = StratifiedGroupKFold(
 
 overall_normal_ratio = np.mean(y_train == 0)
 print(f"\nGenel normal oranı: {overall_normal_ratio:.3f}")
+
+lr_oof_proba = np.zeros(len(y_train))
 
 for fold_index, (training_indices, validation_indices) in enumerate(
     cross_validator.split(X_train, y_train, groups)
@@ -115,8 +117,6 @@ for fold_index, (training_indices, validation_indices) in enumerate(
     X_fold_val = X_train[validation_indices]
     y_fold_val = y_train[validation_indices]
 
-    print("X_fold_train:", X_fold_train.shape, "| X_fold_val:", X_fold_val.shape)
-
     models = build_models()
     for model_name, model_pipeline in models.items():
         model_pipeline.fit(X_fold_train, y_fold_train)
@@ -126,6 +126,36 @@ for fold_index, (training_indices, validation_indices) in enumerate(
         print(f"{model_name}: {fold_score:.4f}")
         print("  Tahmin [normal, kusurlu]:", np.bincount(y_fold_pred, minlength=2))
 
+        if model_name == "Logistic Regression":
+            lr_oof_proba[validation_indices] = model_pipeline.predict_proba(X_fold_val)[:, 1]
+
 print("\n=== Cross-validation özeti (balanced accuracy) ===")
 for model_name, scores in cv_scores.items():
     print(f"{model_name}: ortalama={np.mean(scores):.4f}, std={np.std(scores):.4f}")
+
+print("\n=== Logistic Regression out-of-fold olasılıkları ===")
+print("min =", lr_oof_proba.min().round(3), "| max =", lr_oof_proba.max().round(3))
+print("İlk 5:", lr_oof_proba[:5].round(3))
+
+print(f"\n=== Eşik taraması (hedef: kusurlu recall >= {TARGET_DEFECTIVE_RECALL}) ===")
+print("eşik | kusurlu recall | normal recall | balanced acc")
+
+best_threshold = None
+best_normal_recall = -1.0
+
+for threshold in np.arange(0.05, 0.96, 0.05):
+    y_threshold_pred = (lr_oof_proba >= threshold).astype(int)
+    defective_recall = recall_score(y_train, y_threshold_pred, pos_label=1)
+    normal_recall = recall_score(y_train, y_threshold_pred, pos_label=0)
+    balanced_score = (defective_recall + normal_recall) / 2
+
+    print(f"{threshold:.2f} | {defective_recall:.3f}          | {normal_recall:.3f}         | {balanced_score:.3f}")
+
+    if defective_recall >= TARGET_DEFECTIVE_RECALL and normal_recall > best_normal_recall:
+        best_threshold = threshold
+        best_normal_recall = normal_recall
+
+if best_threshold is None:
+    print("\nHedefi sağlayan eşik bulunamadı.")
+else:
+    print(f"\nSeçilen eşik: {best_threshold:.2f} (normal recall = {best_normal_recall:.3f})")
