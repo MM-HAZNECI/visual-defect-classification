@@ -46,3 +46,10 @@ def test_predict_handles_valid_and_broken_files(tmp_path):
     assert body["results"][1]["filename"] == "broken.jpg"
     assert body["results"][1]["status"] == "error"
     assert "/" not in body["results"][1]["error"]
+
+def test_index_serves_web_ui():
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    assert "Surface Inspector" in response.text
