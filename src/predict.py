@@ -38,10 +38,29 @@ def predict_image(image_path: Path, model_bundle: dict) -> dict:
         "defect_probability": round(defect_probability, 4),
     }
 
+def predict_images(image_paths: list[Path], model_bundle: dict) -> list[dict]:
+    results = []
+
+    for image_path in image_paths:
+        try:
+            prediction = predict_image(image_path, model_bundle)
+            prediction["status"] = "success"
+            results.append(prediction)
+        except ValueError as error:
+            results.append(
+                {
+                    "filename": Path(image_path).name,
+                    "status": "error",
+                    "error": str(error),
+                }
+            )
+
+    return results
+
 
 if __name__ == "__main__":
     import sys
 
     bundle = load_model_bundle()
-    for path_text in sys.argv[1:]:
-        print(predict_image(Path(path_text), bundle))
+    for result in predict_images([Path(path_text) for path_text in sys.argv[1:]], bundle):
+        print(result)

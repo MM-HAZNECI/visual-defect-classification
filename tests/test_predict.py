@@ -5,7 +5,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from predict import load_model_bundle, predict_image
+from predict import load_model_bundle, predict_image, predict_images
 
 
 def make_test_bundle(threshold=0.5):
@@ -59,3 +59,18 @@ def test_predict_image_uses_threshold_from_bundle(tmp_path):
 def test_load_model_bundle_raises_for_missing_file(tmp_path):
     with pytest.raises(FileNotFoundError):
         load_model_bundle(tmp_path / "olmayan_model.joblib")
+
+
+def test_predict_images_keeps_valid_results_when_one_file_is_broken(tmp_path):
+    valid_path = write_test_image(tmp_path)
+    broken_path = tmp_path / "broken.jpg"
+    broken_path.write_bytes(b"not a real image")
+
+    results = predict_images([valid_path, broken_path], make_test_bundle())
+
+    assert len(results) == 2
+    assert results[0]["status"] == "success"
+    assert results[0]["label"] in ("normal", "kusurlu")
+    assert results[1]["status"] == "error"
+    assert results[1]["filename"] == "broken.jpg"
+    assert "label" not in results[1]
