@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surface Inspector</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --panel: #ffffff;
+    --ink: #1c2230;
+    --muted: #677085;
+    --line: #e2e5eb;
+    --accent: #2f5bea;
+    --ok: #1f8a5b;
+    --ok-bg: #e5f5ed;
+    --bad: #c63b3b;
+    --bad-bg: #fbe9e9;
+    --err: #8a6d1f;
+    --err-bg: #fbf3df;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    padding: 18px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .status { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #b9bfcc; }
+  .dot.on { background: var(--ok); }
+  .dot.off { background: var(--bad); }
+  main { max-width: 1100px; margin: 0 auto; padding: 28px 32px 48px; }
+  .drop {
+    display: block;
+    background: var(--panel);
+    border: 2px dashed #c4cad6;
+    border-radius: 12px;
+    padding: 36px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .drop:hover, .drop.drag { border-color: var(--accent); background: #f7f9ff; }
+  .drop strong { display: block; font-size: 16px; margin-bottom: 6px; }
+  .drop span { color: var(--muted); font-size: 14px; }
+  .actions { display: flex; gap: 12px; align-items: center; margin: 18px 0 8px; flex-wrap: wrap; }
+  button {
+    font: inherit; font-size: 14px; font-weight: 600;
+    border-radius: 8px; padding: 10px 18px; cursor: pointer; border: 1px solid transparent;
+  }
+  .primary { background: var(--accent); color: #fff; }
+  .primary:disabled { background: #a9b7ea; cursor: not-allowed; }
+  .ghost { background: transparent; color: var(--muted); border-color: var(--line); }
+  .hint { color: var(--muted); font-size: 13px; }
+  .summary { display: none; gap: 12px; margin: 22px 0 6px; flex-wrap: wrap; }
+  .summary.show { display: flex; }
+  .stat {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px 16px; min-width: 130px;
+  }
+  .stat b { display: block; font-size: 22px; }
+  .stat small { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 16px; margin-top: 18px;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .card img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; background: #e9ebf0; display: block; }
+  .card .noimg {
+    width: 100%; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center;
+    background: #eceef2; color: var(--muted); font-size: 13px;
+  }
+  .card .body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .name { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge {
+    align-self: flex-start; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+    letter-spacing: .02em;
+  }
+  .badge.pending { background: #eef0f4; color: var(--muted); }
+  .badge.normal { background: var(--ok-bg); color: var(--ok); }
+  .badge.defective { background: var(--bad-bg); color: var(--bad); }
+  .badge.error { background: var(--err-bg); color: var(--err); }
+  .bar { height: 6px; background: #eceef2; border-radius: 999px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--bad); }
+  .bar i.low { background: var(--ok); }
+  .prob { font-size: 13px; color: var(--muted); }
+  .err { font-size: 12px; color: var(--err); }
+  .banner {
+    display: none; margin-top: 16px; padding: 12px 14px; border-radius: 8px;
+    background: var(--bad-bg); color: var(--bad); font-size: 14px;
+  }
+  .banner.show { display: block; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 36px; line-height: 1.6; }
+  @media (max-width: 640px) {
+    header { padding: 16px; flex-direction: column; align-items: flex-start; }
+    main { padding: 20px 16px 40px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Surface Inspector</h1>
+    <p>Industrial metal surface defect classification (HOG + Logistic Regression, V1)</p>
+  </div>
+  <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Checking model…</span></div>
+</header>
+
+<main>
+  <label class="drop" id="drop">
+    <input type="file" id="fileInput" accept="image/*" multiple hidden>
+    <strong>Drop images here or click to choose</strong>
+    <span>Several images can be inspected at once. Unreadable files are reported, never labeled.</span>
+  </label>
+
+  <div class="actions">
+    <button class="primary" id="inspectBtn" disabled>Inspect</button>
+    <button class="ghost" id="clearBtn">Clear</button>
+    <span class="hint" id="hint">No images selected.</span>
+  </div>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="summary" id="summary">
+    <div class="stat"><small>Total</small><b id="sTotal">0</b></div>
+    <div class="stat"><small>Normal</small><b id="sNormal" style="color:var(--ok)">0</b></div>
+    <div class="stat"><small>Defective</small><b id="sDefective" style="color:var(--bad)">0</b></div>
+    <div class="stat"><small>Unreadable</small><b id="sError" style="color:var(--err)">0</b></div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <footer>
+    Results come from the <code>/predict</code> endpoint of this API. The defect probability is compared with the
+    decision threshold stored in the model file. V1 test balanced accuracy is 0.64, so predictions should be treated
+    as decision support, not as a final quality verdict. API documentation: <a href="/docs">/docs</a>.
+  </footer>
+</main>
+
+<script>
+  const LABELS = { normal: "Normal", kusurlu: "Defective" };
+  let selected = [];
+
+  const fileInput = document.getElementById("fileInput");
+  const drop = document.getElementById("drop");
+  const grid = document.getElementById("grid");
+  const inspectBtn = document.getElementById("inspectBtn");
+  const hint = document.getElementById("hint");
+  const banner = document.getElementById("banner");
+  const summary = document.getElementById("summary");
+
+  async function checkHealth() {
+    const dot = document.getElementById("statusDot");
+    const text = document.getElementById("statusText");
+    try {
+      const response = await fetch("/health");
+      const data = await response.json();
+      dot.className = "dot " + (data.model_loaded ? "on" : "off");
+      text.textContent = data.model_loaded ? "Model loaded" : "Model not loaded";
+    } catch (error) {
+      dot.className = "dot off";
+      text.textContent = "API unreachable";
+    }
+  }
+
+  function setFiles(fileList) {
+    selected = Array.from(fileList);
+    summary.classList.remove("show");
+    banner.classList.remove("show");
+    renderCards();
+    inspectBtn.disabled = selected.length === 0;
+    hint.textContent = selected.length ? `${selected.length} image(s) selected.` : "No images selected.";
+  }
+
+  function renderCards(results) {
+    grid.innerHTML = "";
+    selected.forEach((file, index) => {
+      const result = results ? results[index] : null;
+      const card = document.createElement("div");
+      card.className = "card";
+
+      const isImage = file.type.startsWith("image/");
+      if (isImage) {
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(file);
+        img.alt = file.name;
+        img.onerror = () => img.replaceWith(Object.assign(document.createElement("div"), { className: "noimg", textContent: "No preview" }));
+        card.appendChild(img);
+      } else {
+        card.appendChild(Object.assign(document.createElement("div"), { className: "noimg", textContent: "No preview" }));
+      }
+
+      const body = document.createElement("div");
+      body.className = "body";
+      body.appendChild(Object.assign(document.createElement("div"), { className: "name", textContent: file.name, title: file.name }));
+
+      const badge = document.createElement("span");
+      if (!result) {
+        badge.className = "badge pending";
+        badge.textContent = "Waiting";
+        body.appendChild(badge);
+      } else if (result.status === "success") {
+        const defective = result.label === "kusurlu";
+        badge.className = "badge " + (defective ? "defective" : "normal");
+        badge.textContent = LABELS[result.label] || result.label;
+        body.appendChild(badge);
+
+        const percent = Math.round(result.defect_probability * 100);
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        const fill = document.createElement("i");
+        fill.style.width = percent + "%";
+        if (!defective) fill.className = "low";
+        bar.appendChild(fill);
+        body.appendChild(bar);
+        body.appendChild(Object.assign(document.createElement("div"), { className: "prob", textContent: `Defect probability: ${percent}%` }));
+      } else {
+        badge.className = "badge error";
+        badge.textContent = "Unreadable";
+        body.appendChild(badge);
+        body.appendChild(Object.assign(document.createElement("div"), { className: "err", textContent: "Not a readable image file." }));
+      }
+
+      card.appendChild(body);
+      grid.appendChild(card);
+    });
+  }
+
+  async function inspect() {
+    if (!selected.length) return;
+    inspectBtn.disabled = true;
+    inspectBtn.textContent = "Inspecting…";
+    banner.classList.remove("show");
+
+    const form = new FormData();
+    selected.forEach((file) => form.append("files", file, file.name));
+
+    try {
+      const response = await fetch("/predict", { method: "POST", body: form });
+      if (!response.ok) {
+        const detail = await response.json().catch(() => ({}));
+        throw new Error(detail.detail || `Request failed (HTTP ${response.status})`);
+      }
+      const data = await response.json();
+      renderCards(data.results);
+
+      const normal = data.results.filter((r) => r.status === "success" && r.label === "normal").length;
+      const defective = data.results.filter((r) => r.status === "success" && r.label === "kusurlu").length;
+      document.getElementById("sTotal").textContent = data.total;
+      document.getElementById("sNormal").textContent = normal;
+      document.getElementById("sDefective").textContent = defective;
+      document.getElementById("sError").textContent = data.failed;
+      summary.classList.add("show");
+    } catch (error) {
+      banner.textContent = error.message;
+      banner.classList.add("show");
+    } finally {
+      inspectBtn.disabled = selected.length === 0;
+      inspectBtn.textContent = "Inspect";
+    }
+  }
+
+  fileInput.addEventListener("change", (event) => setFiles(event.target.files));
+  ["dragenter", "dragover"].forEach((name) => drop.addEventListener(name, (event) => {
+    event.preventDefault();
+    drop.classList.add("drag");
+  }));
+  ["dragleave", "drop"].forEach((name) => drop.addEventListener(name, (event) => {
+    event.preventDefault();
+    drop.classList.remove("drag");
+  }));
+  drop.addEventListener("drop", (event) => setFiles(event.dataTransfer.files));
+  inspectBtn.addEventListener("click", inspect);
+  document.getElementById("clearBtn").addEventListener("click", () => {
+    fileInput.value = "";
+    setFiles([]);
+  });
+
+  checkHealth();
+</script>
+</body>
+</html>

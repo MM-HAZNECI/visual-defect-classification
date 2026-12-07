@@ -1,6 +1,8 @@
 
 # Visual Defect Classification
 
+![Surface Inspector web UI](docs/images/web-ui.png)
+
 ## Project Overview
 
 Visual Defect Classification is an end-to-end Machine Learning and MLOps project focused on automated quality inspection of industrial metal surfaces.
@@ -198,7 +200,7 @@ Completed work:
 - Error analysis of the label/filename conflict.
 - Model persistence: the frozen model is saved with joblib together with its decision threshold, class names and scikit-learn version.
 - Single-image and batch inference with per-file error handling (partial success).
-- FastAPI service with `/health` and `/predict` endpoints.
+- FastAPI service with `/health` and `/predict` endpoints, and a web UI served at `/`.
 - Unit tests with pytest (prediction, batch handling, API) and CI with GitHub Actions (Python 3.12).
 
 ## Local Development
@@ -239,7 +241,9 @@ Start the API:
 uvicorn api:app --app-dir src --reload
 ```
 
-Interactive documentation is available at `http://127.0.0.1:8000/docs`.
+A web interface for drag-and-drop batch inspection is available at `http://127.0.0.1:8000/`. It calls the same `/predict` endpoint as any other client.
+
+Interactive API documentation is available at `http://127.0.0.1:8000/docs`.
 
 Example request with two files:
 

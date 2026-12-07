@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI,File,HTTPException,Request,UploadFile
 from predict import load_model_bundle,predict_images
+from fastapi.responses import FileResponse
 
 @asynccontextmanager
 async def lifespan(app:FastAPI):
@@ -18,6 +19,13 @@ app = FastAPI(
     version = "0.1.0",
     lifespan = lifespan,
 )
+
+WEB_DIR = Path(__file__).resolve().parent / "web"
+
+
+@app.get("/", include_in_schema=False)
+def index() -> FileResponse:
+    return FileResponse(WEB_DIR / "index.html")
 
 def get_model_bundle(request:Request):
     return getattr(request.app.state,"model_bundle",None)
