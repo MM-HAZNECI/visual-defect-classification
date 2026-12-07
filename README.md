@@ -184,7 +184,7 @@ Interpretation:
 
 ## Development Status
 
-**Status:** V1 classical ML evaluation completed.
+**Status:** V1 classical ML evaluation completed; model persistence, batch inference and a FastAPI service are available.
 
 Completed work:
 
@@ -196,7 +196,10 @@ Completed work:
 - Out-of-fold decision threshold analysis.
 - One-time final test evaluation with frozen settings.
 - Error analysis of the label/filename conflict.
-- Unit tests with pytest and CI with GitHub Actions (Python 3.12).
+- Model persistence: the frozen model is saved with joblib together with its decision threshold, class names and scikit-learn version.
+- Single-image and batch inference with per-file error handling (partial success).
+- FastAPI service with `/health` and `/predict` endpoints.
+- Unit tests with pytest (prediction, batch handling, API) and CI with GitHub Actions (Python 3.12).
 
 ## Local Development
 
@@ -221,3 +224,47 @@ python src/train_baseline.py      # validation-split baseline
 python src/evaluate_models.py     # group-aware CV, thresholds, error analysis
 python src/evaluate_test.py       # one-time final test evaluation
 ```
+
+## Running the API
+
+Train and save the final model once (requires the dataset under `data/raw/`):
+
+```bash
+python src/train_final_model.py
+```
+
+Start the API:
+
+```bash
+uvicorn api:app --app-dir src --reload
+```
+
+Interactive documentation is available at `http://127.0.0.1:8000/docs`.
+
+Example request with two files:
+
+```bash
+curl -F "files=@image_1.jpg" -F "files=@image_2.jpg" http://127.0.0.1:8000/predict
+```
+
+Example response:
+
+```json
+{
+  "total": 2,
+  "succeeded": 1,
+  "failed": 1,
+  "results": [
+    {"filename": "image_1.jpg", "label": "kusurlu", "defect_probability": 0.7207, "status": "success"},
+    {"filename": "image_2.jpg", "status": "error", "error": "Görüntü dosyası okunamadı veya geçerli bir görüntü değil."}
+  ]
+}
+```
+
+Design notes:
+
+- The model is loaded once at startup. If the model file is missing, `/health` reports `"model_loaded": false` and `/predict` returns HTTP 503.
+- Uploaded files are written to a temporary directory under server-generated names, so client-supplied filenames are never used as file system paths (path traversal protection). The temporary directory is removed after each request.
+- An unreadable file is reported as an error for that file only; it is never labeled as normal or defective. Error messages returned to clients do not include internal file paths.
+- The decision threshold is read from the saved model bundle, not hard-coded in the API.
+
