@@ -159,3 +159,21 @@ if best_threshold is None:
     print("\nHedefi sağlayan eşik bulunamadı.")
 else:
     print(f"\nSeçilen eşik: {best_threshold:.2f} (normal recall = {best_normal_recall:.3f})")
+
+print("\n=== Hata analizi: label ile dosya adı çelişkisi (OOF, eşik 0.50) ===")
+
+filename_tags = np.array([1 if "_NG_" in filename else 0 for filename in train_filenames])
+oof_pred = (lr_oof_proba >= 0.5).astype(int)
+
+is_conflict = filename_tags != y_train
+is_error = oof_pred != y_train
+
+print("Toplam görüntü:", len(y_train))
+print("Çelişkili görüntü:", is_conflict.sum())
+print("Toplam hatalı tahmin:", is_error.sum())
+print("Hataların çelişkili görüntülerden gelen kısmı:", (is_error & is_conflict).sum())
+print(f"Hata oranı | çelişkisiz görüntüler: {is_error[~is_conflict].mean():.3f}")
+print(f"Hata oranı | çelişkili görüntüler:  {is_error[is_conflict].mean():.3f}")
+
+print(f"\nTahmin, label ile uyumu (balanced acc):      {balanced_accuracy_score(y_train, oof_pred):.3f}")
+print(f"Tahmin, dosya adı ile uyumu (balanced acc):  {balanced_accuracy_score(filename_tags, oof_pred):.3f}")
