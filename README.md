@@ -67,40 +67,48 @@ Batch Image Upload → FastAPI → Image Validation → Preprocessing → Featur
 
 The training and inference components will share the same preprocessing and feature extraction logic to maintain consistency.
 
-## Model Evaluation
+## Data Summary
 
-Model performance will be evaluated using:
+| Split | Images | Normal | Defective | Physical part groups |
+|---|---:|---:|---:|---:|
+| Train | 1195 | 183 | 1012 | 239 |
+| Validation | 150 | 36 | 114 | 30 |
+| Test | 150 | 25 | 125 | 30 |
 
-- Accuracy
-- Precision
-- Recall
-- F1-score
-- Confusion Matrix
-- Cross-Validation
+- Every physical part appears in exactly five images (different captures of the same part). The group ID is extracted from the filename (`<sequence>_<part code>`).
+- No part group is shared between train, validation and test.
+- The classes are strongly imbalanced, so **balanced accuracy** is the primary metric. Accuracy alone is misleading: a model that predicts "defective" for every image reaches about 85% accuracy on the training distribution.
 
-## Development Status
+## Target Definition and a Known Label Conflict
 
-**Status:** Classical ML baseline development.
+The binary target used in V1 is derived from the annotation files:
 
-Completed work:
+- Empty label file → **normal** (0)
+- Label file with at least one defect polygon → **defective** (1)
 
-- Dataset inventory and image readability checks.
-- Image-to-label consistency validation.
-- Binary label extraction from YOLO segmentation annotations.
-- Shared grayscale preprocessing with OpenCV.
-- Handcrafted feature extraction:
-  - Mean intensity
-  - Texture standard deviation
-  - Edge density
-  - Local contrast
-- HOG feature extraction.
-- Logistic Regression baseline experiments.
-- Automated unit tests with pytest.
-- Continuous Integration workflow with GitHub Actions.
+The filenames also contain an `OK` / `NG` tag. This tag is constant within each part group, so it behaves like a **part-level pass/fail decision**. The polygon labels are **image-level** and mark every visible anomaly.
 
-Model training, final test evaluation, MLflow integration, API development, and deployment are still in progress.
+The two sources disagree on a large share of the data:
 
-## Preliminary Validation Results
+| Split | Filename OK + defect polygon | Filename NG + no polygon | Conflicting images |
+|---|---:|---:|---:|
+| Train | 393 | 41 | 434 / 1195 (36%) |
+| Validation | 53 | 19 | 72 / 150 (48%) |
+| Test | 55 | 20 | 75 / 150 (50%) |
+
+The meaning of the `OK` / `NG` tag is not documented by the dataset source, so this is reported as an observation, not as a confirmed labeling error. V1 therefore answers the question *"Does this image contain an annotated surface anomaly?"*, which is not necessarily the same as *"Should this part be rejected?"*.
+
+## Evaluation Protocol
+
+1. Feature and hyperparameter choices were made on the training data and the validation split.
+2. Models were compared with **5-fold StratifiedGroupKFold** cross-validation on the training split (`shuffle=True`, `random_state=42`).
+   - **Group:** all five images of a physical part stay in the same fold. Otherwise the model could recognize the part's surface instead of the defect (group leakage), and the validation score would be optimistic.
+   - **Stratified:** the normal/defective ratio is kept similar across folds where the group constraint allows it.
+   - Fold audit: zero shared groups between train and validation in every fold. Validation normal ratio ranged from 6.8% to 19.2% (overall 15.3%). The fold with the fewest normal images (16) produces a noisier score.
+3. Preprocessing (StandardScaler) is inside a scikit-learn `Pipeline`, so it is fitted only on the training part of each fold.
+4. All decisions, including the decision thresholds, were **frozen before the test set was used**. The test set was evaluated once.
+
+## Validation Split Baseline (feature and C selection)
 
 | Feature Set | Logistic Regression C | Validation Accuracy | Validation Balanced Accuracy |
 |---|---:|---:|---:|
@@ -108,14 +116,108 @@ Model training, final test evaluation, MLflow integration, API development, and 
 | HOG | 1.0 | 0.687 | 0.594 |
 | HOG | 0.001 | 0.700 | 0.746 |
 
-These are preliminary validation results, not final test results. The test split remains untouched during feature and model selection.
+The HOG model with `C=1.0` reached 1.00 training balanced accuracy and overfit. Stronger regularization (`C=0.001`) reduced the generalization gap. Because the validation split was used for this selection, it is no longer an unbiased estimate.
 
-The HOG model with `C=1.0` overfit the training data. Stronger regularization with `C=0.001` reduced the generalization gap and improved validation balanced accuracy.
+## Cross-Validation Results (HOG features, balanced accuracy)
+
+| Model | Mean | Std |
+|---|---:|---:|
+| **Logistic Regression** (C=0.001, class_weight="balanced") | **0.708** | 0.051 |
+| SVM, RBF kernel (C=1.0, class_weight="balanced", untuned) | 0.615 | 0.042 |
+| Random Forest (300 trees, class_weight="balanced") | 0.498 | 0.004 |
+
+- Random Forest predicted "defective" for almost every image (e.g. 0 normal predictions out of 240 in a fold), which gives a balanced accuracy of 0.50.
+- SVM used default hyperparameters, while the Logistic Regression C value had been tuned, so this comparison favors Logistic Regression.
+- The single validation split reported 0.746 for the same Logistic Regression model. Cross-validation shows that a realistic estimate is closer to 0.71, with fold-to-fold variation of about ±0.05.
+
+## Decision Threshold Analysis
+
+Out-of-fold probabilities from the Logistic Regression cross-validation were used to study the trade-off between missing defects and rejecting good parts:
+
+| Threshold | Defective recall | Normal recall | Balanced accuracy |
+|---:|---:|---:|---:|
+| 0.20 | 0.935 | 0.219 | 0.577 |
+| 0.30 | 0.851 | 0.426 | 0.639 |
+| 0.40 | 0.725 | 0.617 | 0.671 |
+| **0.50** | 0.572 | 0.836 | **0.704** |
+| 0.60 | 0.398 | 0.945 | 0.672 |
+
+Selection rule: catch at least 90% of defective images, and among those thresholds keep the highest normal recall. This selects **0.20**, but at that point about 78% of normal images are flagged as defective. No threshold gives good recall on both classes at the same time, which indicates a limitation of the model and features rather than of the threshold. Two operating points were frozen for the test: **0.50** (best balanced accuracy) and **0.20** (90% defect recall target).
+
+## Final Test Results (evaluated once)
+
+| Threshold | Accuracy | Balanced accuracy | Normal recall | Defective recall |
+|---:|---:|---:|---:|---:|
+| 0.50 | 0.593 | **0.644** | 0.720 (18/25) | 0.568 (71/125) |
+| 0.20 | 0.793 | 0.572 | 0.240 (6/25) | 0.904 (113/125) |
+
+- Defective recall on the test set closely matches the cross-validation estimate at both thresholds.
+- Normal recall at 0.50 is lower than in cross-validation (0.72 vs 0.84). The test set contains only 25 normal images, so the difference corresponds to three images.
+- At 0.20, accuracy looks better (0.79) only because most images are predicted as defective; balanced accuracy shows that this operating point is worse.
+
+## Error Analysis
+
+Out-of-fold predictions on the training split (threshold 0.50) were compared with the label/filename conflict described above:
+
+| | Value |
+|---|---:|
+| Total errors | 463 / 1195 |
+| Errors on conflicting images | 215 (46%) |
+| Error rate, non-conflicting images | 0.326 |
+| Error rate, conflicting images | 0.495 |
+| Agreement with polygon labels (balanced accuracy) | 0.704 |
+| Agreement with filename OK/NG tags (balanced accuracy) | 0.609 |
+
+Interpretation:
+
+- Conflicting images are much harder: the model is close to random on them.
+- The model follows the polygon labels more than the filename tags, so it did learn the intended target.
+- Even on non-conflicting images, about one prediction in three is wrong. The handcrafted HOG representation is a limiting factor on its own.
+
+## Limitations and Next Steps
+
+- **Model capacity:** HOG + Logistic Regression reaches about 0.64–0.71 balanced accuracy. V2 will learn features directly from images with a CNN (PyTorch, transfer learning).
+- **Target definition:** the part-level `OK` / `NG` decision and the image-level polygons disagree on about 36% of training images. A part-level model that aggregates the five captures of each part is planned.
+- **SVM** was not tuned; a fair comparison would tune its hyperparameters inside cross-validation.
+- **Known warning:** scikit-learn emits `RuntimeWarning` messages from a matrix multiplication during Logistic Regression training on this setup. Results are produced and reproducible; the cause is still to be investigated.
+- Planned engineering work: model persistence, MLflow experiment tracking, batch inference, FastAPI service, Docker image.
+
+## Development Status
+
+**Status:** V1 classical ML evaluation completed.
+
+Completed work:
+
+- Dataset inventory, image readability and image-to-label consistency checks.
+- Binary label extraction from YOLO segmentation annotations.
+- Shared grayscale preprocessing and feature extraction (handcrafted features and HOG).
+- Logistic Regression baseline and regularization analysis.
+- Group-aware cross-validation and model comparison (Logistic Regression, SVM, Random Forest).
+- Out-of-fold decision threshold analysis.
+- One-time final test evaluation with frozen settings.
+- Error analysis of the label/filename conflict.
+- Unit tests with pytest and CI with GitHub Actions (Python 3.12).
 
 ## Local Development
 
-Create and activate a virtual environment:
+Create and activate a virtual environment (Python 3.12):
 
 ```bash
-python3 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
+pip install -r requirements-dev.txt
+```
+
+Run the tests:
+
+```bash
+python -m pytest -v
+```
+
+Run the experiments (the dataset must be placed under `data/raw/`):
+
+```bash
+python src/train_baseline.py      # validation-split baseline
+python src/evaluate_models.py     # group-aware CV, thresholds, error analysis
+python src/evaluate_test.py       # one-time final test evaluation
+```
