@@ -201,6 +201,7 @@ Completed work:
 - Model persistence: the frozen model is saved with joblib together with its decision threshold, class names and scikit-learn version.
 - Single-image and batch inference with per-file error handling (partial success).
 - FastAPI service with `/health` and `/predict` endpoints, and a web UI served at `/`.
+- Docker image for the API, built and smoke-tested in CI.
 - Unit tests with pytest (prediction, batch handling, API) and CI with GitHub Actions (Python 3.12).
 
 ## Local Development
@@ -271,4 +272,29 @@ Design notes:
 - Uploaded files are written to a temporary directory under server-generated names, so client-supplied filenames are never used as file system paths (path traversal protection). The temporary directory is removed after each request.
 - An unreadable file is reported as an error for that file only; it is never labeled as normal or defective. Error messages returned to clients do not include internal file paths.
 - The decision threshold is read from the saved model bundle, not hard-coded in the API.
+
+## Running with Docker
+
+Build the image:
+
+```bash
+docker build -t visual-defect-classifier:0.1.0 .
+```
+
+Run the API, mounting the trained model from the host (create it first with `python src/train_final_model.py`):
+
+```bash
+docker run --rm -p 8000:8000 -v "$(pwd)/models:/app/models:ro" visual-defect-classifier:0.1.0
+```
+
+Then open `http://127.0.0.1:8000/` for the web UI or `http://127.0.0.1:8000/docs` for the API documentation.
+
+Design notes:
+
+- The image contains the code and its dependencies, but not the model file. The model is mounted read-only at runtime, so a new model can be deployed without rebuilding the image, and the image can be built in CI where no model exists.
+- Dependencies are installed before the source code is copied, so code changes reuse the cached dependency layer.
+- The server runs as a non-root user inside the container.
+- `opencv-python-headless` is used because the service never opens GUI windows.
+- Predictions from the container match the local environment (for example, 0.411 defect probability for the same test image on macOS and in the Linux container).
+- CI builds the image and checks that the container starts and answers `/health`.
 
