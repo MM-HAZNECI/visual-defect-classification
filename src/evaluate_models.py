@@ -1,7 +1,7 @@
 from pathlib import Path
 
+import mlflow
 import numpy as np
-import mlflow 
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import balanced_accuracy_score, recall_score
@@ -49,23 +49,29 @@ def build_models():
         "Logistic Regression": Pipeline(
             [
                 ("scaler", StandardScaler()),
-                ("model", LogisticRegression(
-                    C=0.001,
-                    class_weight="balanced",
-                    max_iter=1000,
-                    random_state=42,
-                    solver="liblinear",
-                )),
+                (
+                    "model",
+                    LogisticRegression(
+                        C=0.001,
+                        class_weight="balanced",
+                        max_iter=1000,
+                        random_state=42,
+                        solver="liblinear",
+                    ),
+                ),
             ]
         ),
         "SVM (RBF)": Pipeline(
             [
                 ("scaler", StandardScaler()),
-                ("model", SVC(
-                    kernel="rbf",
-                    C=1.0,
-                    class_weight="balanced",
-                )),
+                (
+                    "model",
+                    SVC(
+                        kernel="rbf",
+                        C=1.0,
+                        class_weight="balanced",
+                    ),
+                ),
             ]
         ),
         "Random Forest": RandomForestClassifier(
@@ -106,8 +112,18 @@ for fold_index, (training_indices, validation_indices) in enumerate(
     validation_normal_ratio = validation_counts[0] / len(validation_indices)
 
     print(f"\nFold {fold_index + 1}")
-    print("Train görüntü:", len(training_indices), "| Validation görüntü:", len(validation_indices))
-    print("Train grup:", len(training_groups), "| Validation grup:", len(validation_groups))
+    print(
+        "Train görüntü:",
+        len(training_indices),
+        "| Validation görüntü:",
+        len(validation_indices),
+    )
+    print(
+        "Train grup:",
+        len(training_groups),
+        "| Validation grup:",
+        len(validation_groups),
+    )
     print("Ortak grup:", len(common_groups))
     print("Train [normal, kusurlu]:", training_counts)
     print("Validation [normal, kusurlu]:", validation_counts)
@@ -128,7 +144,9 @@ for fold_index, (training_indices, validation_indices) in enumerate(
         print("  Tahmin [normal, kusurlu]:", np.bincount(y_fold_pred, minlength=2))
 
         if model_name == "Logistic Regression":
-            lr_oof_proba[validation_indices] = model_pipeline.predict_proba(X_fold_val)[:, 1]
+            lr_oof_proba[validation_indices] = model_pipeline.predict_proba(X_fold_val)[
+                :, 1
+            ]
 
 print("\n=== Cross-validation özeti (balanced accuracy) ===")
 for model_name, scores in cv_scores.items():
@@ -150,20 +168,29 @@ for threshold in np.arange(0.05, 0.96, 0.05):
     normal_recall = recall_score(y_train, y_threshold_pred, pos_label=0)
     balanced_score = (defective_recall + normal_recall) / 2
 
-    print(f"{threshold:.2f} | {defective_recall:.3f}          | {normal_recall:.3f}         | {balanced_score:.3f}")
+    print(
+        f"{threshold:.2f} | {defective_recall:.3f}          | {normal_recall:.3f}         | {balanced_score:.3f}"
+    )
 
-    if defective_recall >= TARGET_DEFECTIVE_RECALL and normal_recall > best_normal_recall:
+    if (
+        defective_recall >= TARGET_DEFECTIVE_RECALL
+        and normal_recall > best_normal_recall
+    ):
         best_threshold = threshold
         best_normal_recall = normal_recall
 
 if best_threshold is None:
     print("\nHedefi sağlayan eşik bulunamadı.")
 else:
-    print(f"\nSeçilen eşik: {best_threshold:.2f} (normal recall = {best_normal_recall:.3f})")
+    print(
+        f"\nSeçilen eşik: {best_threshold:.2f} (normal recall = {best_normal_recall:.3f})"
+    )
 
 print("\n=== Hata analizi: label ile dosya adı çelişkisi (OOF, eşik 0.50) ===")
 
-filename_tags = np.array([1 if "_NG_" in filename else 0 for filename in train_filenames])
+filename_tags = np.array(
+    [1 if "_NG_" in filename else 0 for filename in train_filenames]
+)
 oof_pred = (lr_oof_proba >= 0.5).astype(int)
 
 is_conflict = filename_tags != y_train
@@ -176,8 +203,12 @@ print("Hataların çelişkili görüntülerden gelen kısmı:", (is_error & is_c
 print(f"Hata oranı | çelişkisiz görüntüler: {is_error[~is_conflict].mean():.3f}")
 print(f"Hata oranı | çelişkili görüntüler:  {is_error[is_conflict].mean():.3f}")
 
-print(f"\nTahmin, label ile uyumu (balanced acc):      {balanced_accuracy_score(y_train, oof_pred):.3f}")
-print(f"Tahmin, dosya adı ile uyumu (balanced acc):  {balanced_accuracy_score(filename_tags, oof_pred):.3f}")
+print(
+    f"\nTahmin, label ile uyumu (balanced acc):      {balanced_accuracy_score(y_train, oof_pred):.3f}"
+)
+print(
+    f"Tahmin, dosya adı ile uyumu (balanced acc):  {balanced_accuracy_score(filename_tags, oof_pred):.3f}"
+)
 
 print("\n=== MLflow'a kaydediliyor ===")
 mlflow.set_tracking_uri("sqlite:///mlflow.db")

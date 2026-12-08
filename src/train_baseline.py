@@ -1,4 +1,5 @@
 from pathlib import Path
+
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
@@ -8,18 +9,19 @@ from sklearn.metrics import (
 )
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+
 from dataset_builder import build_feature_dataset
 
 project_dir = Path(__file__).resolve().parents[1]
 raw_dir = project_dir / "data" / "raw"
 FEATURE_SET = "hog"
 
-X_train,y_train,train_filenames = build_feature_dataset(
+X_train, y_train, train_filenames = build_feature_dataset(
     raw_dir,
     "train",
     FEATURE_SET,
 )
-X_val,y_val,val_filenames = build_feature_dataset(
+X_val, y_val, val_filenames = build_feature_dataset(
     raw_dir,
     "val",
     FEATURE_SET,
@@ -28,11 +30,11 @@ X_val,y_val,val_filenames = build_feature_dataset(
 
 model_pipeline = Pipeline(
     [
-        ("scaler",StandardScaler()),
+        ("scaler", StandardScaler()),
         (
             "model",
             LogisticRegression(
-                C = 0.001,
+                C=0.001,
                 class_weight="balanced",
                 max_iter=1000,
                 random_state=42,
@@ -41,7 +43,6 @@ model_pipeline = Pipeline(
         ),
     ]
 )
-
 
 
 print("Feature set:", FEATURE_SET)

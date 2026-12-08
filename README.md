@@ -204,6 +204,7 @@ Completed work:
 - Docker image for the API, built and smoke-tested in CI.
 - MLflow experiment tracking for cross-validation runs and the final model.
 - Unit tests with pytest (prediction, batch handling, API) and CI with GitHub Actions (Python 3.12).
+- Linting and formatting with Ruff, enforced in CI.
 
 ## Local Development
 
@@ -219,6 +220,13 @@ Run the tests:
 
 ```bash
 python -m pytest -v
+```
+
+Check linting and formatting (also enforced in CI):
+
+```bash
+ruff check src tests
+ruff format --check src tests
 ```
 
 Run the experiments (the dataset must be placed under `data/raw/`):

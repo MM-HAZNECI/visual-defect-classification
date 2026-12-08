@@ -3,7 +3,6 @@ from pathlib import Path
 
 import cv2
 
-
 project_dir = Path(__file__).resolve().parents[1]
 images_dir = project_dir / "data" / "raw" / "images"
 

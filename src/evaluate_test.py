@@ -36,18 +36,23 @@ common_groups = train_groups & test_groups
 print("Train-test ortak grup:", len(common_groups))
 
 if common_groups:
-    raise ValueError(f"Train ve test arasında ortak parça var: {sorted(common_groups)[:5]}")
+    raise ValueError(
+        f"Train ve test arasında ortak parça var: {sorted(common_groups)[:5]}"
+    )
 
 model_pipeline = Pipeline(
     [
         ("scaler", StandardScaler()),
-        ("model", LogisticRegression(
-            C=0.001,
-            class_weight="balanced",
-            max_iter=1000,
-            random_state=42,
-            solver="liblinear",
-        )),
+        (
+            "model",
+            LogisticRegression(
+                C=0.001,
+                class_weight="balanced",
+                max_iter=1000,
+                random_state=42,
+                solver="liblinear",
+            ),
+        ),
     ]
 )
 
@@ -65,7 +70,11 @@ for threshold in FROZEN_THRESHOLDS:
     print(confusion_matrix(y_test, y_test_pred))
 
     print("\nClassification report:")
-    print(classification_report(y_test, y_test_pred, target_names=["normal", "kusurlu"], digits=3))
+    print(
+        classification_report(
+            y_test, y_test_pred, target_names=["normal", "kusurlu"], digits=3
+        )
+    )
 
     wrong_indices = np.flatnonzero(y_test_pred != y_test)
     print("Hatalı tahmin sayısı:", len(wrong_indices))

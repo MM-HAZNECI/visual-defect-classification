@@ -6,7 +6,9 @@ import numpy as np
 from feature_extraction import extract_hog_features
 from preprocessing import preprocess_image
 
-DEFAULT_MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "defect_classifier.joblib"
+DEFAULT_MODEL_PATH = (
+    Path(__file__).resolve().parents[1] / "models" / "defect_classifier.joblib"
+)
 
 
 def load_model_bundle(model_path: Path = DEFAULT_MODEL_PATH) -> dict:
@@ -38,6 +40,7 @@ def predict_image(image_path: Path, model_bundle: dict) -> dict:
         "defect_probability": round(defect_probability, 4),
     }
 
+
 def predict_images(image_paths: list[Path], model_bundle: dict) -> list[dict]:
     results = []
 
@@ -62,5 +65,7 @@ if __name__ == "__main__":
     import sys
 
     bundle = load_model_bundle()
-    for result in predict_images([Path(path_text) for path_text in sys.argv[1:]], bundle):
+    for result in predict_images(
+        [Path(path_text) for path_text in sys.argv[1:]], bundle
+    ):
         print(result)
