@@ -202,6 +202,7 @@ Completed work:
 - Single-image and batch inference with per-file error handling (partial success).
 - FastAPI service with `/health` and `/predict` endpoints, and a web UI served at `/`.
 - Docker image for the API, built and smoke-tested in CI.
+- MLflow experiment tracking for cross-validation runs and the final model.
 - Unit tests with pytest (prediction, batch handling, API) and CI with GitHub Actions (Python 3.12).
 
 ## Local Development
@@ -297,4 +298,22 @@ Design notes:
 - `opencv-python-headless` is used because the service never opens GUI windows.
 - Predictions from the container match the local environment (for example, 0.411 defect probability for the same test image on macOS and in the Linux container).
 - CI builds the image and checks that the container starts and answers `/health`.
+
+## Experiment Tracking (MLflow)
+
+Cross-validation runs and the final model are tracked with MLflow in a local SQLite store (`mlflow.db`, not committed).
+
+```bash
+python src/evaluate_models.py      # logs one run per model: parameters, mean/std and per-fold balanced accuracy
+python src/train_final_model.py    # logs the final model's parameters and the saved model file as an artifact
+mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5001
+```
+
+Open `http://127.0.0.1:5001` and switch to "Model training" to compare runs.
+
+Design notes:
+
+- MLflow is a development dependency (`requirements-dev.txt`). It is not installed in the API image, which only needs what serving requires.
+- Model parameters are read from the fitted pipeline instead of being typed again, so the logged values cannot drift from the trained model.
+- The final model file used by the API is stored as an MLflow artifact, so the deployed model can be traced back to its parameters and library versions.
 

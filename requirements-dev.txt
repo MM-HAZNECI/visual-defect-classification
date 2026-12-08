@@ -1,3 +1,4 @@
 -r requirements.txt
 pytest>=8,<10
 httpx2==2.18.1
+mlflow==3.18.0

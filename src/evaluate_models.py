@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import numpy as np
+import mlflow 
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import balanced_accuracy_score, recall_score
@@ -177,3 +178,26 @@ print(f"Hata oranı | çelişkili görüntüler:  {is_error[is_conflict].mean():
 
 print(f"\nTahmin, label ile uyumu (balanced acc):      {balanced_accuracy_score(y_train, oof_pred):.3f}")
 print(f"Tahmin, dosya adı ile uyumu (balanced acc):  {balanced_accuracy_score(filename_tags, oof_pred):.3f}")
+
+print("\n=== MLflow'a kaydediliyor ===")
+mlflow.set_tracking_uri("sqlite:///mlflow.db")
+mlflow.set_experiment("visual-defect-classification")
+
+for model_name, scores in cv_scores.items():
+    with mlflow.start_run(run_name=f"cv-{model_name}"):
+        mlflow.log_params(
+            {
+                "model": model_name,
+                "estimator": str(build_models()[model_name])[:500],
+                "feature_set": "hog",
+                "cv_method": "StratifiedGroupKFold",
+                "n_splits": 5,
+                "cv_random_state": 42,
+            }
+        )
+        mlflow.log_metric("cv_balanced_accuracy_mean", float(np.mean(scores)))
+        mlflow.log_metric("cv_balanced_accuracy_std", float(np.std(scores)))
+        for fold_number, score in enumerate(scores, start=1):
+            mlflow.log_metric("fold_balanced_accuracy", float(score), step=fold_number)
+
+print("MLflow kayıtları tamamlandı.")

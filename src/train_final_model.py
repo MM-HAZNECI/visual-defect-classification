@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-
+import mlflow
 import joblib
 import sklearn
 from sklearn.linear_model import LogisticRegression
@@ -49,3 +49,22 @@ print("Model kaydedildi:", model_path)
 metadata = {key: value for key, value in model_bundle.items() if key != "pipeline"}
 
 print("Metadata:", json.dumps(metadata, indent=2))
+
+
+mlflow.set_tracking_uri("sqlite:///mlflow.db")
+mlflow.set_experiment("visual-defect-classification")
+
+with mlflow.start_run(run_name="final-model"):
+    model_params = model_pipeline.named_steps["model"].get_params()
+    mlflow.log_params({f"lr_{key}": value for key, value in model_params.items()})
+    mlflow.log_params(
+        {
+            "feature_set": FEATURE_SET,
+            "decision_threshold": DECISION_THRESHOLD,
+            "training_images": X_train.shape[0],
+            "sklearn_version": sklearn.__version__,
+        }
+    )
+    mlflow.log_artifact(str(model_path), artifact_path="model")
+
+print("MLflow 'final-model' run'ı kaydedildi.")
