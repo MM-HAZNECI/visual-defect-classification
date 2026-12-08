@@ -2,11 +2,8 @@ from pathlib import Path
 
 import numpy as np
 
-from feature_extraction import extract_features
-from feature_extraction import extract_hog_features
+from feature_extraction import extract_features, extract_hog_features
 from preprocessing import preprocess_image
-
-
 
 CLASS_MAPPING = {
     "normal": 0,
@@ -30,9 +27,7 @@ def build_feature_dataset(
         label_path = labels_dir / f"{image_path.stem}.txt"
 
         if not label_path.is_file():
-            raise FileNotFoundError(
-                f"Etiket dosyası bulunamadı: {label_path}"
-            )
+            raise FileNotFoundError(f"Etiket dosyası bulunamadı: {label_path}")
 
         if label_path.stat().st_size == 0:
             target = CLASS_MAPPING["normal"]
@@ -51,14 +46,10 @@ def build_feature_dataset(
             handcrafted_features = extract_features(grayscale_image)
             hog_features = extract_hog_features(grayscale_image)
 
-            features = np.concatenate(
-                [handcrafted_features, hog_features]
-            )
+            features = np.concatenate([handcrafted_features, hog_features])
 
         else:
-            raise ValueError(
-                f"Geçersiz feature set: {feature_set}"
-            )
+            raise ValueError(f"Geçersiz feature set: {feature_set}")
 
         feature_rows.append(features)
         targets.append(target)

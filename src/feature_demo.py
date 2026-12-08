@@ -1,7 +1,7 @@
 from pathlib import Path
+
 from feature_extraction import FEATURE_NAMES, extract_features
 from preprocessing import preprocess_image
-
 
 project_dir = Path(__file__).resolve().parents[1]
 train_images_dir = project_dir / "data" / "raw" / "images" / "train"

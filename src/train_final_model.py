@@ -1,7 +1,8 @@
 import json
 from pathlib import Path
-import mlflow
+
 import joblib
+import mlflow
 import sklearn
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
@@ -23,13 +24,16 @@ print("Eğitim verisi:", X_train.shape)
 model_pipeline = Pipeline(
     [
         ("scaler", StandardScaler()),
-        ("model", LogisticRegression(
-            C=0.001,
-            class_weight="balanced",
-            max_iter=1000,
-            random_state=42,
-            solver="liblinear",
-        )),
+        (
+            "model",
+            LogisticRegression(
+                C=0.001,
+                class_weight="balanced",
+                max_iter=1000,
+                random_state=42,
+                solver="liblinear",
+            ),
+        ),
     ]
 )
 model_pipeline.fit(X_train, y_train)

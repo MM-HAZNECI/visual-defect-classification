@@ -19,7 +19,9 @@ def test_predict_returns_503_when_model_is_missing(tmp_path):
     image_path = write_test_image(tmp_path)
 
     with open(image_path, "rb") as image_file:
-        response = client.post("/predict", files=[("files", ("sample.jpg", image_file, "image/jpeg"))])
+        response = client.post(
+            "/predict", files=[("files", ("sample.jpg", image_file, "image/jpeg"))]
+        )
 
     assert response.status_code == 503
 
@@ -46,6 +48,7 @@ def test_predict_handles_valid_and_broken_files(tmp_path):
     assert body["results"][1]["filename"] == "broken.jpg"
     assert body["results"][1]["status"] == "error"
     assert "/" not in body["results"][1]["error"]
+
 
 def test_index_serves_web_ui():
     response = client.get("/")
